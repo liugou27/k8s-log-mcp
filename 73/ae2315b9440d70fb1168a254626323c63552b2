@@ -1,0 +1,21 @@
+.gitignore
+  s_f1e51f82fd85ee::t_afb26803e898ca 1-3
+LICENSE
+  s_f1e51f82fd85ee::t_0d6af6bc4dd9ac 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "73ae2315b9440d70fb1168a254626323c63552b2",
+  "prompts": {},
+  "sessions": {
+    "s_f1e51f82fd85ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "sess_0c865a71-4ab2-479e-87c3-12bef638dafb",
+        "model": "unknown"
+      },
+      "human_author": "liugou27 <167000961+liugou27@users.noreply.github.com>"
+    }
+  }
+}
