@@ -1,0 +1,32 @@
+server.py
+  s_f1e51f82fd85ee::t_67d5c2fbdef40f 165-166,168-169
+  s_f1e51f82fd85ee::t_54280e87a43433 66-97
+  s_f1e51f82fd85ee::t_0e8814b0819e3f 216-218
+  s_f1e51f82fd85ee::t_7fc6e55d23fc38 16,20
+  s_f1e51f82fd85ee::t_2138c543ece406 51-65
+  s_f1e51f82fd85ee::t_231bb615092aa3 214-215,220-224
+log_filter.py
+  s_f1e51f82fd85ee::t_0a39b8145b3cd7 112-113
+  s_f1e51f82fd85ee::t_873863ab8f38a3 10
+  s_f1e51f82fd85ee::t_04d1a0bbb9a86f 50-78,83-84,88
+README.md
+  s_f1e51f82fd85ee::t_4e3371d56d0171 47-49
+  s_f1e51f82fd85ee::t_cc045c081c3e3f 53-55,57
+  s_f1e51f82fd85ee::t_f063b362679b78 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b656b32bec379218af429b69432306c7dc7c2e9a",
+  "prompts": {},
+  "sessions": {
+    "s_f1e51f82fd85ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "sess_0c865a71-4ab2-479e-87c3-12bef638dafb",
+        "model": "unknown"
+      },
+      "human_author": "liugou27 <167000961+liugou27@users.noreply.github.com>"
+    }
+  }
+}
