@@ -13,9 +13,11 @@ import functools
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import traceback
+from datetime import datetime
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
@@ -44,6 +46,53 @@ mcp = FastMCP("k8s-log")
 
 class KubectlError(Exception):
     """A kubectl command failed."""
+
+
+# Kubernetes resource names (DNS-1123 subdomain / label value). Rejecting names
+# with a leading '-' also prevents them being parsed as kubectl flags.
+_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$")
+
+
+def _resource_name(value: str, label: str) -> str:
+    name = (value or "").strip()
+    if not name or not _NAME_RE.fullmatch(name) or len(name) > 253:
+        raise LogFilterError(
+            f"Invalid {label} [{value!r}]: use lowercase letters, digits, '-' and '.', "
+            "starting with a letter or digit."
+        )
+    return name
+
+
+def _kubectl_since(since: str | None) -> list[str]:
+    """Push the lower time bound into kubectl so it does not stream all history."""
+    if not since or not since.strip():
+        return []
+    text = since.strip()
+    if re.fullmatch(r"\d+[smhd]", text, re.I):
+        return [f"--since={text}"]
+    fmt = None
+    for candidate in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(text, candidate)
+            fmt = candidate
+            break
+        except ValueError:
+            continue
+    if fmt is None:
+        try:
+            dt = datetime.strptime(text, "%H:%M").replace(
+                year=datetime.now().year,
+                month=datetime.now().month,
+                day=datetime.now().day,
+            )
+        except ValueError:
+            return []  # invalid value is rejected later by filter_log
+    offset = datetime.now().astimezone().utcoffset()
+    tz = "+00:00" if offset is None else (
+        f"{'+' if offset.total_seconds() >= 0 else '-'}"
+        f"{abs(offset.seconds) // 3600:02d}:{abs(offset.seconds) % 3600 // 60:02d}"
+    )
+    return [f"--since-time={dt.isoformat()}{tz}"]
 
 
 def _err(msg: str) -> str:
@@ -113,11 +162,11 @@ def list_pods(namespace: str, app: str | None = None, phase: str | None = None) 
         app: optional app label value (selector app=<value>) to narrow results.
         phase: optional pod phase to filter, e.g. Running.
     """
-    if not namespace.strip():
-        raise LogFilterError("namespace is required.")
-    args = ["get", "pods", "-n", namespace, "-o", "json"]
+    ns = _resource_name(namespace, "namespace")
+    args = ["get", "pods", "-n", ns, "-o", "json"]
     if app and app.strip():
-        args += ["-l", f"app={app.strip()}"]
+        label_value = _resource_name(app.strip(), "app label value")
+        args += ["-l", f"app={label_value}"]
     data = kubectl_json(*args)
     pods = []
     for item in data.get("items", []):
@@ -162,12 +211,17 @@ def container_logs(
         tail: tail lines from the API (default 500); ignored when since or all_lines is set.
         all_lines: fetch full logs without --tail.
     """
-    if not namespace.strip() or not pod.strip():
-        raise LogFilterError("namespace and pod are required.")
-    args = ["logs", "-n", namespace, pod]
+    ns = _resource_name(namespace, "namespace")
+    pod_name = _resource_name(pod, "pod name")
+    # Pod/container names are validated to start alphanumeric, so they can
+    # never be parsed as kubectl flags; no shell is involved either.
+    args = ["logs", "-n", ns, pod_name]
     if container and container.strip():
-        args += ["-c", container.strip()]
-    if not all_lines and not since:
+        args += ["-c", _resource_name(container, "container name")]
+    # Push the time bound to the API server; keep tail only for unbounded reads.
+    if since and since.strip():
+        args += _kubectl_since(since)
+    elif not all_lines:
         args += ["--tail", str(max(1, int(tail)))]
     raw = kubectl(*args)
     filtered = filter_log(

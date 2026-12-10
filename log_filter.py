@@ -7,6 +7,7 @@ a timestamp line starts a new entry and the untimestamped lines that follow
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timedelta
 
@@ -46,16 +47,45 @@ def parse_when(s: str, now: datetime) -> datetime:
     )
 
 
+def _json_line_time(line: str) -> datetime | None:
+    """Extract a timestamp from JSON log lines (common @timestamp / time / ts keys)."""
+    stripped = line.lstrip()
+    if not stripped.startswith("{"):
+        return None
+    try:
+        obj = json.loads(stripped)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(obj, dict):
+        return None
+    for key in ("@timestamp", "timestamp", "time", "ts"):
+        value = obj.get(key)
+        if not isinstance(value, str):
+            continue
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+        except ValueError:
+            continue
+    return None
+
+
+def _line_time(line: str) -> datetime | None:
+    m = TS_RE.match(line)
+    if m:
+        return datetime.strptime(f"{m.group(1)} {m.group(2)}", "%Y-%m-%d %H:%M:%S")
+    return _json_line_time(line)
+
+
 def iter_entries(text: str):
     """Yield (entry_time, lines) pairs. Untimestamped lines extend the current entry."""
     entry_time, buf = None, []
     for line in text.splitlines():
-        m = TS_RE.match(line)
-        if m:
+        t = _line_time(line)
+        if t:
             if buf:
                 yield entry_time, buf
             buf = [line]
-            entry_time = datetime.strptime(f"{m.group(1)} {m.group(2)}", "%Y-%m-%d %H:%M:%S")
+            entry_time = t
         elif buf:
             buf.append(line)
     if buf:
@@ -77,10 +107,10 @@ def filter_log(
 
     out = []
     for entry_time, lines in iter_entries(text):
-        if until_dt and entry_time and entry_time > until_dt:
-            break  # logs are chronological; stop at the upper bound
         if since_dt and entry_time and entry_time < since_dt:
             continue
+        if until_dt and entry_time and entry_time > until_dt:
+            continue  # skip instead of break: logs may not be strictly ordered
         if pat and not any(pat.search(line) for line in lines):
             continue
         out.append("\n".join(lines))
